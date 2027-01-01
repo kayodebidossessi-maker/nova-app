@@ -1,563 +1,475 @@
-supportpilot-ai/
-├── .env.example
-├── README.md
-├── package.json
-├── tailwind.config.js
-├── tsconfig.json
-├── vite.config.ts
-├── supabase/
-│   ├── migrations/
-│   │   └── 001_initial_schema.sql
-│   └── seed.sql
-├── public/
-│   ├── locales/
-│   │   ├── en.json
-│   │   ├── fr.json
-│   │   └── es.json
-│   └── favicon.ico
-└── src/
-    ├── main.tsx
-    ├── App.tsx
-    ├── index.css
-    ├── i18n.ts
-    ├── lib/
-    │   ├── supabase.ts
-    │   ├── ai.ts
-    │   └── utils.ts
-    ├── hooks/
-    │   ├── useAuth.ts
-    │   ├── useWorkspace.ts
-    │   └── useSubscription.ts
-    ├── components/
-    │   ├── ui/
-    │   │   ├── Button.tsx
-    │   │   ├── Card.tsx
-    │   │   ├── Input.tsx
-    │   │   ├── Modal.tsx
-    │   │   ├── Select.tsx
-    │   │   ├── Toast.tsx
-    │   │   └── LoadingSpinner.tsx
-    │   ├── layout/
-    │   │   ├── Sidebar.tsx
-    │   │   ├── Header.tsx
-    │   │   └── DashboardLayout.tsx
-    │   ├── landing/
-    │   │   ├── Hero.tsx
-    │   │   ├── Features.tsx
-    │   │   ├── HowItWorks.tsx
-    │   │   ├── Pricing.tsx
-    │   │   ├── FAQ.tsx
-    │   │   └── Footer.tsx
-    │   └── knowledge/
-    │       ├── KnowledgeForm.tsx
-    │       ├── KnowledgeList.tsx
-    │       └── KnowledgeCard.tsx
-    ├── pages/
-    │   ├── Landing.tsx
-    │   ├── Login.tsx
-    │   ├── Register.tsx
-    │   ├── Dashboard.tsx
-    │   ├── Assistant.tsx
-    │   ├── KnowledgeBase.tsx
-    │   ├── History.tsx
-    │   ├── Settings.tsx
-    │   ├── Subscription.tsx
-    │   └── Account.tsx
-    ├── contexts/
-    │   ├── AuthContext.tsx
-    │   ├── ThemeContext.tsx
-    │   └── WorkspaceContext.tsx
-    └── types/
-        └── index.ts
-        -- Enable UUID extension
-CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SupportPilot AI</title>
 
--- Profiles table
-CREATE TABLE profiles (
-  id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
-  email TEXT NOT NULL,
-  full_name TEXT,
-  avatar_url TEXT,
-  created_at TIMESTAMPTZ DEFAULT NOW(),
-  updated_at TIMESTAMPTZ DEFAULT NOW()
-);
-
--- Workspaces table
-CREATE TABLE workspaces (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  name TEXT NOT NULL,
-  description TEXT,
-  owner_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
-  created_at TIMESTAMPTZ DEFAULT NOW(),
-  updated_at TIMESTAMPTZ DEFAULT NOW()
-);
-
--- Workspace members
-CREATE TABLE workspace_members (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  workspace_id UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-  user_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
-  role TEXT NOT NULL DEFAULT 'owner',
-  created_at TIMESTAMPTZ DEFAULT NOW(),
-  UNIQUE(workspace_id, user_id)
-);
-
--- Knowledge entries
-CREATE TABLE knowledge_entries (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  workspace_id UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-  title TEXT NOT NULL,
-  description TEXT NOT NULL,
-  category TEXT NOT NULL CHECK (category IN ('company', 'products', 'prices', 'shipping', 'returns', 'payment', 'faq', 'other')),
-  language TEXT NOT NULL DEFAULT 'en',
-  created_at TIMESTAMPTZ DEFAULT NOW(),
-  updated_at TIMESTAMPTZ DEFAULT NOW()
-);
-
--- Conversations
-CREATE TABLE conversations (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  workspace_id UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-  customer_question TEXT NOT NULL,
-  generated_answer TEXT,
-  language TEXT NOT NULL DEFAULT 'en',
-  tone TEXT NOT NULL DEFAULT 'professional',
-  created_at TIMESTAMPTZ DEFAULT NOW()
-);
-
--- Responses (for history)
-CREATE TABLE responses (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  workspace_id UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-  conversation_id UUID REFERENCES conversations(id) ON DELETE SET NULL,
-  question TEXT NOT NULL,
-  answer TEXT NOT NULL,
-  language TEXT NOT NULL,
-  tone TEXT NOT NULL,
-  created_at TIMESTAMPTZ DEFAULT NOW()
-);
-
--- Subscriptions
-CREATE TABLE subscriptions (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  workspace_id UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-  plan TEXT NOT NULL DEFAULT 'starter',
-  status TEXT NOT NULL DEFAULT 'active',
-  responses_used INT NOT NULL DEFAULT 0,
-  responses_limit INT NOT NULL DEFAULT 100,
-  started_at TIMESTAMPTZ DEFAULT NOW(),
-  expires_at TIMESTAMPTZ,
-  created_at TIMESTAMPTZ DEFAULT NOW(),
-  updated_at TIMESTAMPTZ DEFAULT NOW()
-);
-
--- Usage records
-CREATE TABLE usage_records (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  workspace_id UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-  action TEXT NOT NULL,
-  details JSONB,
-  created_at TIMESTAMPTZ DEFAULT NOW()
-);
-
--- Enable Row Level Security
-ALTER TABLE profiles ENABLE ROW LEVEL SECURITY;
-ALTER TABLE workspaces ENABLE ROW LEVEL SECURITY;
-ALTER TABLE workspace_members ENABLE ROW LEVEL SECURITY;
-ALTER TABLE knowledge_entries ENABLE ROW LEVEL SECURITY;
-ALTER TABLE conversations ENABLE ROW LEVEL SECURITY;
-ALTER TABLE responses ENABLE ROW LEVEL SECURITY;
-ALTER TABLE subscriptions ENABLE ROW LEVEL SECURITY;
-ALTER TABLE usage_records ENABLE ROW LEVEL SECURITY;
-
--- RLS Policies
-CREATE POLICY "Users can view own profile" ON profiles FOR SELECT USING (auth.uid() = id);
-CREATE POLICY "Users can update own profile" ON profiles FOR UPDATE USING (auth.uid() = id);
-CREATE POLICY "Users can view own workspaces" ON workspaces FOR SELECT USING (auth.uid() = owner_id);
-CREATE POLICY "Users can insert own workspace" ON workspaces FOR INSERT WITH CHECK (auth.uid() = owner_id);
-CREATE POLICY "Users can update own workspace" ON workspaces FOR UPDATE USING (auth.uid() = owner_id);
-CREATE POLICY "Users can delete own workspace" ON workspaces FOR DELETE USING (auth.uid() = owner_id);
-CREATE POLICY "Users can view own knowledge" ON knowledge_entries FOR SELECT USING (auth.uid() IN (SELECT user_id FROM workspace_members WHERE workspace_id = knowledge_entries.workspace_id));
-CREATE POLICY "Users can insert own knowledge" ON knowledge_entries FOR INSERT WITH CHECK (auth.uid() IN (SELECT user_id FROM workspace_members WHERE workspace_id = knowledge_entries.workspace_id));
-CREATE POLICY "Users can update own knowledge" ON knowledge_entries FOR UPDATE USING (auth.uid() IN (SELECT user_id FROM workspace_members WHERE workspace_id = knowledge_entries.workspace_id));
-CREATE POLICY "Users can delete own knowledge" ON knowledge_entries FOR DELETE USING (auth.uid() IN (SELECT user_id FROM workspace_members WHERE workspace_id = knowledge_entries.workspace_id));
-VITE_SUPABASE_URL=your_supabase_url_here
-VITE_SUPABASE_ANON_KEY=your_supabase_anon_key_here
-VITE_OPENAI_API_KEY=your_openai_api_key_here
-import { createClient } from '@supabase/supabase-js';
-
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
-
-export const supabase = createClient(supabaseUrl, supabaseAnonKey);
-import { supabase } from './supabase';
-
-interface AIResponse {
-  answer: string;
-  error?: string;
+<style>
+*{
+  box-sizing:border-box;
+  margin:0;
+  padding:0;
 }
+body{
+  font-family:Arial,sans-serif;
+  background:#f1f5f9;
+  color:#172033;
+}
+header{
+  background:#111827;
+  color:white;
+  padding:20px;
+}
+header h1{
+  font-size:25px;
+}
+header p{
+  color:#a5b4fc;
+  margin-top:5px;
+}
+nav{
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  padding:12px;
+  background:#1e293b;
+}
+button{
+  border:none;
+  border-radius:9px;
+  padding:12px 18px;
+  background:#4f46e5;
+  color:white;
+  font-weight:bold;
+  cursor:pointer;
+}
+button:hover{
+  opacity:.85;
+}
+nav button{
+  background:#334155;
+}
+main{
+  max-width:1100px;
+  margin:auto;
+  padding:20px;
+}
+h2{
+  margin-bottom:18px;
+}
+.panel{
+  background:white;
+  padding:20px;
+  border-radius:15px;
+  margin-bottom:20px;
+  box-shadow:0 3px 12px #0000000d;
+}
+.stats{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(130px,1fr));
+  gap:12px;
+  margin-bottom:20px;
+}
+.stat{
+  background:white;
+  border-radius:14px;
+  padding:20px;
+  border-left:5px solid #4f46e5;
+}
+.stat strong{
+  display:block;
+  font-size:32px;
+  margin-top:10px;
+}
+input,textarea,select{
+  width:100%;
+  padding:12px;
+  border:1px solid #cbd5e1;
+  border-radius:8px;
+  font-size:16px;
+  margin:8px 0 15px;
+}
+textarea{
+  min-height:110px;
+  resize:vertical;
+}
+.ticket{
+  border:1px solid #e2e8f0;
+  padding:15px;
+  border-radius:12px;
+  margin-bottom:12px;
+}
+.ticket p{
+  margin:10px 0;
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+}
+.tag{
+  display:inline-block;
+  padding:5px 10px;
+  border-radius:20px;
+  background:#e0e7ff;
+  color:#3730a3;
+  font-size:13px;
+}
+.danger{
+  background:#dc2626;
+}
+.success{
+  background:#16a34a;
+}
+.hidden{
+  display:none;
+}
+footer{
+  text-align:center;
+  padding:20px;
+  color:#64748b;
+}
+</style>
+</head>
 
-export async function generateResponse(
-  question: string,
-  workspaceId: string,
-  language: string = 'en',
-  tone: string = 'professional'
-): Promise<AIResponse> {
-  try {
-    // Check subscription limits first
-    const { data: subscription } = await supabase
-      .from('subscriptions')
-      .select('responses_used, responses_limit, plan')
-      .eq('workspace_id', workspaceId)
-      .single();
+<body>
 
-    if (!subscription) {
-      return { answer: '', error: 'No subscription found. Please set up a subscription plan.' };
-    }
+<header>
+  <h1>🚀 SupportPilot AI</h1>
+  <p>Une solution NOVA DIGITAL</p>
+</header>
 
-    if (subscription.responses_used >= subscription.responses_limit) {
-      return { answer: '', error: 'Monthly response limit reached. Please upgrade your plan.' };
-    }
+<nav>
+  <button onclick="show('dashboard')">📊 Tableau de bord</button>
+  <button onclick="show('tickets')">💬 Demandes</button>
+  <button onclick="show('assistant')">🤖 Assistant</button>
+  <button onclick="show('settings')">⚙️ Paramètres</button>
+</nav>
 
-    // Fetch relevant knowledge entries
-    const { data: knowledgeEntries } = await supabase
-      .from('knowledge_entries')
-      .select('title, description, category')
-      .eq('workspace_id', workspaceId);
+<main>
 
-    if (!knowledgeEntries || knowledgeEntries.length === 0) {
-      return {
-        answer: 'I don\'t have any information in your knowledge base yet. Please add some entries first.',
-        error: 'No knowledge entries found.'
-      };
-    }
+<section id="dashboard">
+  <h2>Tableau de bord</h2>
 
-    // Build context from knowledge base
-    const context = knowledgeEntries
-      .map(entry => `[${entry.category}] ${entry.title}: ${entry.description}`)
-      .join('\n');
+  <div class="stats">
+    <div class="stat">
+      Total
+      <strong id="total">0</strong>
+    </div>
+    <div class="stat">
+      En attente
+      <strong id="pending">0</strong>
+    </div>
+    <div class="stat">
+      Résolues
+      <strong id="resolved">0</strong>
+    </div>
+  </div>
 
-    // Call OpenAI API via server-side function (secure)
-    const { data: aiResult, error } = await supabase.functions.invoke('generate-response', {
-      body: {
-        question,
-        context,
-        language,
-        tone,
-        workspaceId
-      }
+  <div class="panel">
+    <h2>Bienvenue sur SupportPilot AI</h2>
+    <p>
+      Gérez vos demandes clients, préparez vos réponses
+      et suivez vos performances depuis une seule interface.
+    </p>
+    <br>
+    <button onclick="show('tickets')">
+      Gérer les demandes
+    </button>
+  </div>
+</section>
+
+<section id="tickets" class="hidden">
+  <div class="panel">
+    <h2>Nouvelle demande</h2>
+
+    <form id="ticketForm">
+      <label>Nom du client</label>
+      <input id="client" required placeholder="Nom du client">
+
+      <label>Sujet</label>
+      <input id="subject" required placeholder="Sujet de la demande">
+
+      <label>Message du client</label>
+      <textarea id="message" required></textarea>
+
+      <label>Priorité</label>
+      <select id="priority">
+        <option>Normale</option>
+        <option>Haute</option>
+        <option>Basse</option>
+      </select>
+
+      <button type="submit">Créer la demande</button>
+    </form>
+  </div>
+
+  <div class="panel">
+    <h2>Liste des demandes</h2>
+
+    <input id="search"
+      placeholder="Rechercher un client..."
+      oninput="render()">
+
+    <div id="ticketList"></div>
+  </div>
+</section>
+
+<section id="assistant" class="hidden">
+  <div class="panel">
+    <h2>🤖 Assistant de réponse</h2>
+
+    <label>Message du client</label>
+    <textarea id="aiMessage"
+      placeholder="Collez le message du client"></textarea>
+
+    <label>Ton de la réponse</label>
+    <select id="tone">
+      <option>Professionnel</option>
+      <option>Amical</option>
+      <option>Formel</option>
+    </select>
+
+    <button onclick="generate()">
+      Générer une réponse
+    </button>
+
+    <label>Réponse proposée</label>
+    <textarea id="result"></textarea>
+
+    <button class="success" onclick="copyReply()">
+      Copier la réponse
+    </button>
+  </div>
+</section>
+
+<section id="settings" class="hidden">
+  <div class="panel">
+    <h2>Paramètres</h2>
+
+    <label>Nom de l'entreprise</label>
+    <input id="company" placeholder="NOVA DIGITAL">
+
+    <button onclick="saveSettings()">
+      Enregistrer
+    </button>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  SupportPilot AI — NOVA DIGITAL
+</footer>
+
+<script>
+let tickets = JSON.parse(
+  localStorage.getItem("sp_tickets") || "[]"
+);
+
+let company = localStorage.getItem("sp_company")
+  || "NOVA DIGITAL";
+
+document.getElementById("company").value = company;
+
+function show(id){
+  document.querySelectorAll("main section")
+    .forEach(section => {
+      section.classList.add("hidden");
     });
 
-    if (error) throw error;
+  document.getElementById(id)
+    .classList.remove("hidden");
 
-    // Update usage count
-    await supabase
-      .from('subscriptions')
-      .update({ responses_used: subscription.responses_used + 1 })
-      .eq('workspace_id', workspaceId);
-
-    // Save to history
-    await supabase
-      .from('responses')
-      .insert({
-        workspace_id: workspaceId,
-        question,
-        answer: aiResult.answer,
-        language,
-        tone
-      });
-
-    return { answer: aiResult.answer };
-  } catch (error) {
-    console.error('AI generation error:', error);
-    return { answer: '', error: 'Failed to generate response. Please try again.' };
-  }
+  render();
 }
-    import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
-serve(async (req) => {
-  try {
-    const { question, context, language, tone } = await req.json()
-
-    const openAIApiKey = Deno.env.get('OPENAI_API_KEY')
-    if (!openAIApiKey) {
-      return new Response(
-        JSON.stringify({ answer: '', error: 'AI API key not configured. Please set it in your environment variables.' }),
-        { headers: { 'Content-Type': 'application/json' } }
-      )
-    }
-
-    const systemPrompt = `You are SupportPilot AI, a customer support assistant. 
-Use ONLY the provided business information to answer questions.
-If the information doesn't contain the answer, say "I don't have that information. Please contact human support."
-Never invent prices, policies, or facts.
-Respond in ${language === 'en' ? 'English' : language === 'fr' ? 'French' : 'Spanish'}.
-Use a ${tone} tone.
-
-Business Information:
-${context}`
-
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${openAIApiKey}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        model: 'gpt-3.5-turbo',
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: question }
-        ],
-        temperature: 0.7,
-        max_tokens: 500
-      })
-    })
-
-    const data = await response.json()
-    const answer = data.choices?.[0]?.message?.content || 'Unable to generate response.'
-
-    return new Response(
-      JSON.stringify({ answer }),
-      { headers: { 'Content-Type': 'application/json' } }
-    )
-  } catch (error) {
-    return new Response(
-      JSON.stringify({ answer: '', error: 'Internal server error' }),
-      { headers: { 'Content-Type': 'application/json' } }
-    )
-  }
-})
-    import React, { useState } from 'react';
-import { useTranslation } from 'react-i18next';
-import { supabase } from '../lib/supabase';
-import { generateResponse } from '../lib/ai';
-import { useWorkspace } from '../hooks/useWorkspace';
-import { Button } from '../components/ui/Button';
-import { Input } from '../components/ui/Input';
-import { Select } from '../components/ui/Select';
-import { LoadingSpinner } from '../components/ui/LoadingSpinner';
-
-export default function Assistant() {
-  const { t } = useTranslation();
-  const { workspace } = useWorkspace();
-  const [question, setQuestion] = useState('');
-  const [answer, setAnswer] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [language, setLanguage] = useState('en');
-  const [tone, setTone] = useState('professional');
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!question.trim() || !workspace) return;
-
-    setLoading(true);
-    setError('');
-    setAnswer('');
-
-    const result = await generateResponse(question, workspace.id, language, tone);
-    
-    if (result.error) {
-      setError(result.error);
-    } else {
-      setAnswer(result.answer);
-    }
-    setLoading(false);
-  };
-
-  const copyToClipboard = () => {
-    navigator.clipboard.writeText(answer);
-  };
-
-  return (
-    <div className="p-6 max-w-4xl mx-auto">
-      <h1 className="text-2xl font-bold mb-6">{t('assistant.title')}</h1>
-      
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <Select
-            label={t('assistant.language')}
-            value={language}
-            onChange={(e) => setLanguage(e.target.value)}
-            options={[
-              { value: 'en', label: 'English' },
-              { value: 'fr', label: 'Français' },
-              { value: 'es', label: 'Español' }
-            ]}
-          />
-          <Select
-            label={t('assistant.tone')}
-            value={tone}
-            onChange={(e) => setTone(e.target.value)}
-            options={[
-              { value: 'professional', label: t('assistant.professional') },
-              { value: 'friendly', label: t('assistant.friendly') },
-              { value: 'commercial', label: t('assistant.commercial') }
-            ]}
-          />
-        </div>
-
-        <Input
-          label={t('assistant.question')}
-          value={question}
-          onChange={(e) => setQuestion(e.target.value)}
-          placeholder={t('assistant.placeholder')}
-          className="w-full p-3 border rounded-lg"
-          multiline
-          rows={4}
-        />
-
-        <Button type="submit" disabled={loading || !question.trim()}>
-          {loading ? <LoadingSpinner /> : t('assistant.generate')}
-        </Button>
-      </form>
-
-      {error && (
-        <div className="mt-6 p-4 bg-red-50 text-red-700 rounded-lg">
-          {error}
-        </div>
-      )}
-
-      {answer && (
-        <div className="mt-6 p-6 bg-gray-50 rounded-lg">
-          <div className="flex justify-between items-start mb-4">
-            <h2 className="text-lg font-semibold">{t('assistant.answer')}</h2>
-            <Button onClick={copyToClipboard} variant="outline" size="sm">
-              {t('common.copy')}
-            </Button>
-          </div>
-          <p className="whitespace-pre-wrap">{answer}</p>
-        </div>
-      )}
-    </div>
+function save(){
+  localStorage.setItem(
+    "sp_tickets",
+    JSON.stringify(tickets)
   );
-}
-              import React, { useEffect, useState } from 'react';
-import { useTranslation } from 'react-i18next';
-import { supabase } from '../lib/supabase';
-import { useWorkspace } from '../hooks/useWorkspace';
-import { Card } from '../components/ui/Card';
-
-interface DashboardStats {
-  totalResponses: number;
-  totalKnowledgeEntries: number;
-  monthlyUsage: number;
-  subscriptionPlan: string;
+  render();
 }
 
-export default function Dashboard() {
-  const { t } = useTranslation();
-  const { workspace } = useWorkspace();
-  const [stats, setStats] = useState<DashboardStats>({
-    totalResponses: 0,
-    totalKnowledgeEntries: 0,
-    monthlyUsage: 0,
-    subscriptionPlan: 'Free'
+document.getElementById("ticketForm")
+.addEventListener("submit", function(e){
+  e.preventDefault();
+
+  tickets.unshift({
+    id: Date.now(),
+    client: document.getElementById("client").value,
+    subject: document.getElementById("subject").value,
+    message: document.getElementById("message").value,
+    priority: document.getElementById("priority").value,
+    status: "En attente",
+    date: new Date().toLocaleDateString("fr-FR")
   });
-  const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    if (!workspace) return;
+  this.reset();
+  save();
+});
 
-    const fetchStats = async () => {
-      const [responses, knowledge, subscription] = await Promise.all([
-        supabase
-          .from('responses')
-          .select('*', { count: 'exact' })
-          .eq('workspace_id', workspace.id),
-        supabase
-          .from('knowledge_entries')
-          .select('*', { count: 'exact' })
-          .eq('workspace_id', workspace.id),
-        supabase
-          .from('subscriptions')
-          .select('*')
-          .eq('workspace_id', workspace.id)
-          .single()
-      ]);
+function render(){
+  document.getElementById("total").textContent =
+    tickets.length;
 
-      setStats({
-        totalResponses: responses.count || 0,
-        totalKnowledgeEntries: knowledge.count || 0,
-        monthlyUsage: subscription.data?.responses_used || 0,
-        subscriptionPlan: subscription.data?.plan || 'Free'
-      });
-      setLoading(false);
-    };
+  document.getElementById("pending").textContent =
+    tickets.filter(t => t.status === "En attente").length;
 
-    fetchStats();
-  }, [workspace]);
+  document.getElementById("resolved").textContent =
+    tickets.filter(t => t.status === "Résolue").length;
 
-  if (loading) return <div className="p-6">Loading...</div>;
+  const list = document.getElementById("ticketList");
+  const search = document.getElementById("search")
+    .value.toLowerCase();
 
-  return (
-    <div className="p-6">
-      <h1 className="text-2xl font-bold mb-6">{t('dashboard.welcome')}</h1>
-      
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        <Card>
-          <h3 className="text-sm text-gray-500">{t('dashboard.responses')}</h3>
-          <p className="text-3xl font-bold mt-2">{stats.totalResponses}</p>
-        </Card>
-        
-        <Card>
-          <h3 className="text-sm text-gray-500">{t('dashboard.knowledge')}</h3>
-          <p className="text-3xl font-bold mt-2">{stats.totalKnowledgeEntries}</p>
-        </Card>
-        
-        <Card>
-          <h3 className="text-sm text-gray-500">{t('dashboard.usage')}</h3>
-          <p className="text-3xl font-bold mt-2">{stats.monthlyUsage}</p>
-        </Card>
-        
-        <Card>
-          <h3 className="text-sm text-gray-500">{t('dashboard.plan')}</h3>
-          <p className="text-3xl font-bold mt-2 capitalize">{stats.subscriptionPlan}</p>
-        </Card>
-      </div>
-    </div>
+  list.replaceChildren();
+
+  const filtered = tickets.filter(t =>
+    (t.client + " " + t.subject)
+    .toLowerCase().includes(search)
   );
+
+  if(!filtered.length){
+    list.textContent = "Aucune demande trouvée.";
+    return;
+  }
+
+  filtered.forEach(t => {
+    const card = document.createElement("div");
+    card.className = "ticket";
+
+    const heading = document.createElement("h3");
+    heading.textContent = t.subject;
+    card.appendChild(heading);
+
+    const info = document.createElement("p");
+    info.textContent =
+      "Client : " + t.client +
+      " | " + t.date;
+    card.appendChild(info);
+
+    const tag = document.createElement("span");
+    tag.className = "tag";
+    tag.textContent = t.status + " • " + t.priority;
+    card.appendChild(tag);
+
+    const msg = document.createElement("p");
+    msg.textContent = t.message;
+    card.appendChild(msg);
+
+    const resolve = document.createElement("button");
+    resolve.textContent = t.status === "Résolue"
+      ? "Rouvrir" : "Résoudre";
+    resolve.className = "success";
+    resolve.onclick = () => {
+      t.status = t.status === "Résolue"
+        ? "En attente" : "Résolue";
+      save();
+    };
+    card.appendChild(resolve);
+
+    const reply = document.createElement("button");
+    reply.textContent = "Répondre";
+    reply.style.margin = "5px";
+    reply.onclick = () => {
+      show("assistant");
+      document.getElementById("aiMessage").value =
+        t.message;
+    };
+    card.appendChild(reply);
+
+    const del = document.createElement("button");
+    del.className = "danger";
+    del.textContent = "Supprimer";
+    del.onclick = () => {
+      if(confirm("Supprimer cette demande ?")){
+        tickets = tickets.filter(item => item.id !== t.id);
+        save();
+      }
+    };
+    card.appendChild(del);
+
+    list.appendChild(card);
+  });
 }
-      {
-  "name": "supportpilot-ai",
-  "private": true,
-  "version": "1.0.0",
-  "type": "module",
-  "scripts": {
-    "dev": "vite",
-    "build": "tsc && vite build",
-    "preview": "vite preview",
-    "supabase:start": "supabase start",
-    "supabase:stop": "supabase stop",
-    "supabase:functions:serve": "supabase functions serve generate-response"
-  },
-  "dependencies": {
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0",
-    "react-router-dom": "^6.20.0",
-    "i18next": "^23.7.0",
-    "react-i18next": "^13.5.0",
-    "i18next-browser-languagedetector": "^7.1.0",
-    "supabase": "^1.100.0",
-    "@supabase/supabase-js": "^2.38.0",
-    "lucide-react": "^0.294.0"
-  },
-  "devDependencies": {
-    "@types/react": "^18.2.37",
-    "@types/react-dom": "^18.2.15",
-    "@vitejs/plugin-react": "^4.2.0",
-    "autoprefixer": "^10.4.16",
-    "postcss": "^8.4.32",
-    "tailwindcss": "^3.3.6",
-    "typescript": "^5.2.2",
-    "vite": "^5.0.0"
+
+function generate(){
+  const message = document.getElementById("aiMessage")
+    .value.trim();
+
+  const tone = document.getElementById("tone").value;
+
+  if(!message){
+    alert("Ajoute un message client.");
+    return;
+  }
+
+  let greeting = tone === "Amical"
+    ? "Bonjour !"
+    : "Bonjour, Madame, Monsieur,";
+
+  let body =
+    "Nous avons bien reçu votre demande. " +
+    "Notre équipe va examiner votre message " +
+    "et vous apporter une réponse dans les meilleurs délais.";
+
+  const m = message.toLowerCase();
+
+  if(m.includes("remboursement")){
+    body =
+      "Nous avons bien reçu votre demande de remboursement. " +
+      "Merci de nous communiquer votre référence de commande " +
+      "afin que nous puissions examiner votre dossier.";
+  }else if(m.includes("livraison")){
+    body =
+      "Concernant votre livraison, merci de nous transmettre " +
+      "votre numéro de commande afin que nous puissions " +
+      "vérifier son état.";
+  }else if(m.includes("problème") || m.includes("erreur")){
+    body =
+      "Nous sommes désolés pour le problème rencontré. " +
+      "Pourriez-vous nous donner davantage de détails " +
+      "afin que nous puissions vous aider ?";
+  }else if(m.includes("prix") || m.includes("tarif")){
+    body =
+      "Merci pour votre intérêt. Pourriez-vous préciser " +
+      "le produit ou le service qui vous intéresse " +
+      "afin que nous puissions vous communiquer son tarif ?";
+  }
+
+  document.getElementById("result").value =
+    greeting + "\n\n" +
+    body + "\n\n" +
+    "Cordialement,\n" + company;
+}
+
+async function copyReply(){
+  const result = document.getElementById("result");
+  if(!result.value.trim()){
+    alert("Génère d'abord une réponse.");
+    return;
+  }
+
+  try{
+    await navigator.clipboard.writeText(result.value);
+    alert("Réponse copiée !");
+  }catch{
+    result.focus();
+    result.select();
+    alert("Sélectionne et copie la réponse.");
   }
 }
-      git clone https://github.com/nova-digital/supportpilot-ai.git
-cd supportpilot-ai
-      npm install
-      cp .env.example .env
-      supabase functions deploy generate-response
-      npm run dev
+
+function saveSettings(){
+  company = document.getElementById("company")
+    .value.trim() || "NOVA DIGITAL";
+
+  localStorage.setItem("sp_company", company);
+  alert("Paramètres enregistrés.");
+}
+
+render();
+</script>
+
+</body>
+</html>
