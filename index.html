@@ -7,42 +7,277 @@ content="width=device-width, initial-scale=1">
 <title>NOVA DIGITAL</title>
 
 <style>
-body {
-  background: #101827;
-  color: white;
-  font-family: Arial;
-  text-align: center;
-  padding: 30px;
+*{box-sizing:border-box}
+body{
+margin:0;
+background:#0b1220;
+color:white;
+font-family:Arial,sans-serif;
 }
-h1 {
-  color: #60a5fa;
+header{
+background:#111c30;
+padding:20px;
+border-bottom:1px solid #263650;
 }
-button {
-  background: #2563eb;
-  color: white;
-  padding: 15px 25px;
-  border: none;
-  border-radius: 12px;
-  font-size: 18px;
+.logo{
+font-size:28px;
+font-weight:bold;
+color:#60a5fa;
+}
+small{color:#a4b3cb}
+nav{
+display:flex;
+overflow-x:auto;
+gap:8px;
+padding:12px;
+background:#17243a;
+}
+button{
+border:0;
+border-radius:12px;
+padding:12px 18px;
+background:#2563eb;
+color:white;
+font-size:15px;
+cursor:pointer;
+}
+nav button{white-space:nowrap}
+main{padding:18px}
+section{display:none}
+section.active{display:block}
+.card{
+background:#162238;
+border:1px solid #293a54;
+border-radius:18px;
+padding:20px;
+margin:14px 0;
+}
+h1,h2{color:#93c5fd}
+.grid{
+display:grid;
+grid-template-columns:1fr 1fr;
+gap:10px;
+}
+.stat{
+background:#1e3050;
+padding:16px;
+border-radius:14px;
+}
+.price{
+color:#4ade80;
+font-weight:bold;
+}
+input,textarea,select{
+width:100%;
+padding:12px;
+margin:8px 0;
+border:1px solid #40516c;
+border-radius:10px;
+background:#0b1220;
+color:white;
+font-size:16px;
+}
+footer{
+text-align:center;
+padding:24px;
+color:#94a3b8;
 }
 </style>
 </head>
 
 <body>
-<h1>🚀 NOVA DIGITAL</h1>
-<p>Bienvenue dans mon application !</p>
 
-<button onclick="demarrer()">
-Démarrer
+<header>
+<div class="logo">✦ NOVA DIGITAL</div>
+<small>Agence de services numériques</small>
+</header>
+
+<nav>
+<button onclick="show('home')">🏠 Accueil</button>
+<button onclick="show('services')">🎨 Services</button>
+<button onclick="show('tarifs')">💰 Tarifs</button>
+<button onclick="show('demandes')">📋 Demandes</button>
+<button onclick="show('contact')">📱 Contact</button>
+</nav>
+
+<main>
+
+<section id="home" class="active">
+<h1>Tableau de bord</h1>
+
+<div class="card">
+<h2>Bienvenue chez NOVA</h2>
+<p>Votre espace de services numériques.</p>
+<button onclick="show('services')">
+Découvrir les services
 </button>
+</div>
 
-<p id="message"></p>
+<div class="grid">
+<div class="stat">
+<small>Services</small>
+<h2>4</h2>
+</div>
+<div class="stat">
+<small>Demandes locales</small>
+<h2 id="count">0</h2>
+</div>
+</div>
+</section>
+
+<section id="services">
+<h1>Nos services</h1>
+
+<div class="card">
+<h2>🎨 Design graphique</h2>
+<p>Affiches et flyers publicitaires.</p>
+</div>
+
+<div class="card">
+<h2>🎬 Montage vidéo</h2>
+<p>Vidéos promotionnelles pour les réseaux sociaux.</p>
+</div>
+
+<div class="card">
+<h2>🌐 Création de sites</h2>
+<p>Sites vitrines et pages de présentation.</p>
+</div>
+
+<div class="card">
+<h2>📱 Réseaux sociaux</h2>
+<p>Création de contenus publicitaires.</p>
+</div>
+</section>
+
+<section id="tarifs">
+<h1>Nos tarifs</h1>
+<small>Tarifs de départ indicatifs</small>
+
+<div class="card">
+Design de flyer
+<p class="price">À partir de 2 000 FCFA</p>
+</div>
+
+<div class="card">
+Montage vidéo
+<p class="price">À partir de 5 000 FCFA</p>
+</div>
+
+<div class="card">
+Site vitrine
+<p class="price">Sur devis</p>
+</div>
+
+<div class="card">
+Contenu réseaux sociaux
+<p class="price">Sur devis</p>
+</div>
+</section>
+
+<section id="demandes">
+<h1>Mes demandes</h1>
+<div class="card">
+<input id="nom" placeholder="Nom du client">
+
+<select id="service">
+<option>Design graphique</option>
+<option>Montage vidéo</option>
+<option>Création de site</option>
+<option>Réseaux sociaux</option>
+</select>
+
+<textarea id="detail"
+placeholder="Description de la demande"></textarea>
+
+<button onclick="ajouter()">
+Enregistrer la demande
+</button>
+</div>
+
+<div id="liste"></div>
+<small>Les demandes restent sur cet appareil.</small>
+</section>
+
+<section id="contact">
+<h1>Contact WhatsApp</h1>
+
+<div class="card">
+<p>Contactez NOVA DIGITAL.</p>
+
+<button onclick="whatsapp()">
+💬 Ouvrir WhatsApp
+</button>
+</div>
+</section>
+
+</main>
+
+<footer>
+© 2027 NOVA DIGITAL
+</footer>
 
 <script>
-function demarrer() {
-  document.getElementById("message")
-  .textContent = "Application lancée !";
+function show(id){
+document.querySelectorAll("section")
+.forEach(s=>s.classList.remove("active"));
+document.getElementById(id)
+.classList.add("active");
 }
+
+let demandes=JSON.parse(
+localStorage.getItem("novaDemandes")||"[]"
+);
+
+function afficher(){
+const liste=document.getElementById("liste");
+liste.innerHTML="";
+document.getElementById("count").textContent=
+demandes.length;
+
+demandes.forEach(d=>{
+const card=document.createElement("div");
+card.className="card";
+card.textContent=
+d.nom+" — "+d.service+" : "+d.detail;
+liste.appendChild(card);
+});
+}
+
+function ajouter(){
+const nom=document.getElementById("nom").value;
+const service=document.getElementById("service").value;
+const detail=document.getElementById("detail").value;
+
+if(!nom||!detail){
+alert("Remplis les champs.");
+return;
+}
+
+demandes.push({nom,service,detail});
+localStorage.setItem(
+"novaDemandes",JSON.stringify(demandes)
+);
+
+document.getElementById("nom").value="";
+document.getElementById("detail").value="";
+afficher();
+}
+
+function whatsapp(){
+const numero="TON_NUMERO";
+if(numero==="TON_NUMERO"){
+alert("Contact WhatsApp à configurer.");
+return;
+}
+window.open(
+"https://wa.me/"+numero+
+"?text="+encodeURIComponent(
+"Bonjour NOVA DIGITAL !"
+),"_blank"
+);
+}
+
+afficher();
 </script>
 </body>
 </html>
